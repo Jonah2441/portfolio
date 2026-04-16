@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>My Family</title>
+    <link rel="stylesheet" href="css/mystyles.css">
+</head>
+<body>
+
+    <!-- Navigation -->
+    <div class="scratch-nav">
+        <a href="index.html">&larr; Resume</a>
+        <a href="about.html">About</a>
+        <a href="AI.html">&#127481; Play the Game</a>
+        <a href="contact.html">Contact</a>
+    </div>
+
+    <!-- Page Header -->
+    <div class="page-header">
+        <h1>The Johnson Family</h1>
+        <p>A little about the people I love most &mdash; <a href="#siblings" style="color:#d9ead3;">Jump to siblings list &darr;</a></p>
+    </div>
+
+    <!-- Photo & Video -->
+    <div class="media-section">
+        <img src="assets/img/Family.jpg" alt="Family Photo">
+        <iframe width="560" height="315" src="https://www.youtube.com/embed/UduQE3Ok2QQ" allowfullscreen></iframe>
+    </div>
+
+    <!-- Tableau Visualization -->
+    <div class="tableau-section">
+        <h2>Family Households by Age of Householder (2024)</h2>
+        <p>Source: U.S. Census Bureau</p>
+        <div class='tableauPlaceholder' id='viz1' style='position: relative'>
+            <noscript>
+                <a href='https://public.tableau.com/app/profile/us.census.bureau/viz/FamilyHouseholdsbyAgeofHouseholder2024/Percent_Dashboard'>
+                    <img alt='Family Households by Age of Householder' src='https://public.tableau.com/static/images/Fa/FamilyHouseholdsbyAgeofHouseholder2024/Percent_Dashboard/1_rss.png' style='border: none' />
+                </a>
+            </noscript>
+            <object class='tableauViz' style='display:none;'>
+                <param name='host_url' value='https%3A%2F%2Fpublic.tableau.com%2F' />
+                <param name='embed_code_version' value='3' />
+                <param name='site_root' value='' />
+                <param name='name' value='FamilyHouseholdsbyAgeofHouseholder2024/Percent_Dashboard' />
+                <param name='tabs' value='no' />
+                <param name='toolbar' value='yes' />
+                <param name='animate_transition' value='yes' />
+                <param name='display_static_image' value='yes' />
+                <param name='display_spinner' value='yes' />
+                <param name='display_overlay' value='yes' />
+                <param name='display_count' value='yes' />
+                <param name='language' value='en-US' />
+            </object>
+        </div>
+        <script type='text/javascript'>
+            var divElement = document.getElementById('viz1');
+            var vizElement = divElement.getElementsByTagName('object')[0];
+            vizElement.style.width = '100%';
+            vizElement.style.height = (divElement.offsetWidth * 0.75) + 'px';
+            var scriptElement = document.createElement('script');
+            scriptElement.src = 'https://public.tableau.com/javascripts/api/viz_v1.js';
+            vizElement.parentNode.insertBefore(scriptElement, vizElement);
+        </script>
+    </div>
+
+    <!-- Siblings List (anchor target) -->
+    <div class="siblings-section" id="siblings">
+        <h2>My Siblings</h2>
+        <ol>
+            <li>Josh</li>
+            <li>Jordan
+                <ul>
+                    <li>Leslie</li>
+                    <li>Brennen</li>
+                    <li>Zoe</li>
+                    <li>Chase</li>
+                    <li>Eli</li>
+                </ul>
+            </li>
+            <li>Kyle</li>
+            <li>Kory</li>
+            <li>Janae</li>
+            <li>Jentrie</li>
+            <li>Jannea</li>
+            <li>Jessica</li>
+        </ol>
+    </div>
+
+    <!-- Footer -->
+    <div class="page-footer">
+        &copy; Jonah Johnson &nbsp;|&nbsp; <a href="#top">Back to top &uarr;</a>
+    </div>
+
+</body>
+</html>

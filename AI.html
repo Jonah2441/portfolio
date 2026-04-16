@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Duck and Dodge!</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        .site-nav {
+            width: 100%;
+            background: #0f0f1a;
+            padding: 10px 24px;
+            display: flex;
+            gap: 24px;
+            font-family: 'Segoe UI', sans-serif;
+            font-size: 0.9rem;
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: 999;
+        }
+        .site-nav a {
+            color: #f0e68c;
+            text-decoration: none;
+            font-weight: bold;
+            letter-spacing: 0.5px;
+        }
+        .site-nav a:hover { color: #fff; text-decoration: underline; }
+
+        body {
+            background: #1a1a2e;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding-top: 38px;
+            height: 100vh;
+            font-family: 'Segoe UI', sans-serif;
+            overflow: hidden;
+        }
+
+        h1 {
+            color: #f0e68c;
+            font-size: 2rem;
+            margin-bottom: 10px;
+            text-shadow: 0 0 10px #f0a500;
+            letter-spacing: 2px;
+        }
+
+        #hud {
+            display: flex;
+            gap: 40px;
+            margin-bottom: 8px;
+            font-size: 1.1rem;
+            color: #fff;
+        }
+
+        #hud span { font-weight: bold; color: #f0e68c; }
+
+        canvas {
+            border: 3px solid #f0a500;
+            border-radius: 12px;
+            box-shadow: 0 0 30px rgba(240,165,0,0.4);
+            display: block;
+        }
+
+        #controls {
+            margin-top: 8px;
+            color: #aaa;
+            font-size: 0.85rem;
+            text-align: center;
+        }
+
+        #overlay {
+            position: absolute;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 16px;
+            width: 560px;
+            height: 420px;
+            border-radius: 12px;
+            background: rgba(0,0,0,0.78);
+            color: #fff;
+            text-align: center;
+            padding: 30px;
+        }
+
+        #overlay h2 { font-size: 2.4rem; color: #f0e68c; text-shadow: 0 0 12px #f0a500; }
+        #overlay p  { font-size: 1rem; color: #ccc; line-height: 1.6; }
+        #overlay .score-display { font-size: 1.4rem; color: #7efff5; }
+
+        #startBtn {
+            margin-top: 6px;
+            padding: 12px 36px;
+            font-size: 1.1rem;
+            background: #f0a500;
+            color: #1a1a2e;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            letter-spacing: 1px;
+            transition: background 0.2s, transform 0.1s;
+        }
+
+        #startBtn:hover  { background: #f0e68c; transform: scale(1.05); }
+        #startBtn:active { transform: scale(0.97); }
+    </style>
+</head>
+<body>
+
+    <nav class="site-nav">
+        <a href="index.html">Resume</a>
+        <a href="about.html">About</a>
+        <a href="AI.html">Game</a>
+        <a href="contact.html">Contact</a>
+    </nav>
+
+<h1>Duck &amp; Dodge!</h1>
+
+<div id="hud">
+    <div>Score: <span id="scoreDisplay">0</span></div>
+    <div>Best: <span id="bestDisplay">0</span></div>
+    <div>Lives: <span id="livesDisplay">❤️❤️❤️</span></div>
+</div>
+
+<canvas id="gameCanvas" width="560" height="420"></canvas>
+<div id="controls">Arrow Keys / WASD to move &nbsp;|&nbsp; Avoid the rocks!</div>
+
+<div id="overlay">
+    <h2>Duck &amp; Dodge! 🐦</h2>
+    <p>An angry kid is hurling rocks at you.<br>
+       Dodge everything and survive as long as you can!<br><br>
+       <strong>Arrow Keys or WASD</strong> to fly around.<br>
+       You have <strong>3 lives</strong>. Rocks speed up over time. Good luck!</p>
+    <button id="startBtn">Play!</button>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx    = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+const overlay      = document.getElementById('overlay');
+const startBtn     = document.getElementById('startBtn');
+const scoreDisplay = document.getElementById('scoreDisplay');
+const bestDisplay  = document.getElementById('bestDisplay');
+const livesDisplay = document.getElementById('livesDisplay');
+const overlayTitle = overlay.querySelector('h2');
+const overlayText  = overlay.querySelector('p');
+
+// Audio
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+let audioCtx;
+function ensureAudio() { if (!audioCtx) audioCtx = new AudioCtx(); }
+function playTone(freq, type, duration, gainVal = 0.15) {
+    if (!audioCtx) return;
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.connect(g); g.connect(audioCtx.destination);
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    o.start(); o.stop(audioCtx.currentTime + duration);
+}
+function sfxHit()   { playTone(180, 'sawtooth', 0.25, 0.3); }
+function sfxScore() { playTone(660, 'sine', 0.1, 0.12); }
+function sfxDead()  { playTone(100, 'sawtooth', 0.6, 0.4); }
+function sfxFlap()  { playTone(400, 'triangle', 0.06, 0.07); }
+
+// State
+let bird, rocks, clouds, score, best, lives, gameRunning, frameCount;
+let keys = {};
+let invincible = 0;
+let kidArmAngle = -0.3, kidThrow = false, kidTimer = 0;
+
+function initGame() {
+    bird = { x: 120, y: H / 2, w: 44, h: 32, vx: 0, vy: 0, wingAngle: 0, wingDir: 1 };
+    rocks  = [];
+    clouds = [
+        { x: 80,  y: 60,  r: 30, s: 0.3 },
+        { x: 260, y: 40,  r: 22, s: 0.2 },
+        { x: 420, y: 80,  r: 28, s: 0.25 },
+        { x: 500, y: 140, r: 18, s: 0.15 },
+    ];
+    score = 0; lives = 3; frameCount = 0; invincible = 0;
+    kidArmAngle = -0.3; kidThrow = false; kidTimer = 0;
+    gameRunning = true;
+    updateHUD();
+}
+
+function heartString(n) {
+    return '❤️'.repeat(Math.max(n, 0)) || '💀';
+}
+function updateHUD() {
+    scoreDisplay.textContent = score;
+    bestDisplay.textContent  = best || 0;
+    livesDisplay.textContent = heartString(lives);
+}
+
+function spawnRock() {
+    const speedBase = 3 + Math.min(score * 0.012, 6);
+    const spread    = 1.5;
+    const targetY   = bird.y + (Math.random() - 0.5) * 120;
+    const dx = -speedBase - Math.random() * spread;
+    const dist = W - 70;
+    const dy   = (targetY - (H - 110)) / (dist / Math.abs(dx));
+    rocks.push({
+        x: W - 55, y: H - 110,
+        vx: dx, vy: dy,
+        r: 8 + Math.random() * 6,
+        rot: Math.random() * Math.PI * 2,
+        spin: (Math.random() - 0.5) * 0.18,
+        color: ['#888','#777','#999','#aaa','#6b5a4e'][Math.floor(Math.random()*5)]
+    });
+}
+
+function drawSky() {
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0,   '#4fc3f7');
+    grad.addColorStop(0.7, '#81d4fa');
+    grad.addColorStop(1,   '#a5d6a7');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+}
+
+function drawGround() {
+    ctx.fillStyle = '#558b2f';
+    ctx.fillRect(0, H - 50, W, 50);
+    ctx.fillStyle = '#6d4c41';
+    ctx.fillRect(0, H - 30, W, 30);
+    ctx.fillStyle = '#33691e';
+    for (let x = 0; x < W; x += 14) ctx.fillRect(x, H - 50, 5, 10);
+}
+
+function drawCloud(c) {
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+    ctx.arc(c.x + c.r * 0.8, c.y - c.r * 0.3, c.r * 0.7, 0, Math.PI * 2);
+    ctx.arc(c.x - c.r * 0.7, c.y - c.r * 0.2, c.r * 0.6, 0, Math.PI * 2);
+    ctx.fill();
+}
+
+function drawBird() {
+    const { x, y, wingAngle } = bird;
+    if (invincible > 0 && Math.floor(invincible / 4) % 2 === 0) return;
+    ctx.save();
+    ctx.translate(x, y);
+    // Body
+    ctx.fillStyle = '#fdd835';
+    ctx.beginPath(); ctx.ellipse(0, 0, 22, 15, 0, 0, Math.PI * 2); ctx.fill();
+    // Wing
+    ctx.fillStyle = '#f9a825';
+    ctx.save(); ctx.rotate(-wingAngle);
+    ctx.beginPath(); ctx.ellipse(-4, -8, 14, 7, -0.5, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    // Tail
+    ctx.fillStyle = '#f57f17';
+    ctx.beginPath(); ctx.moveTo(-22,0); ctx.lineTo(-32,-8); ctx.lineTo(-32,8); ctx.closePath(); ctx.fill();
+    // Head
+    ctx.fillStyle = '#fdd835';
+    ctx.beginPath(); ctx.arc(18, -8, 12, 0, Math.PI * 2); ctx.fill();
+    // Eye
+    ctx.fillStyle = '#000';
+    ctx.beginPath(); ctx.arc(22, -11, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(23, -12, 1, 0, Math.PI * 2); ctx.fill();
+    // Beak
+    ctx.fillStyle = '#e65100';
+    ctx.beginPath(); ctx.moveTo(28,-8); ctx.lineTo(38,-6); ctx.lineTo(28,-4); ctx.closePath(); ctx.fill();
+    ctx.restore();
+}
+
+function drawRock(r) {
+    ctx.save();
+    ctx.translate(r.x, r.y); ctx.rotate(r.rot);
+    ctx.fillStyle = r.color;
+    ctx.beginPath();
+    const pts = 7;
+    for (let i = 0; i < pts; i++) {
+        const a = (i / pts) * Math.PI * 2;
+        const rad = r.r * (0.75 + Math.sin(i * 2.3) * 0.25);
+        i === 0 ? ctx.moveTo(Math.cos(a)*rad, Math.sin(a)*rad)
+                : ctx.lineTo(Math.cos(a)*rad, Math.sin(a)*rad);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#555'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.restore();
+}
+
+function drawKid() {
+    const kx = W - 42, ky = H - 50;
+    ctx.save(); ctx.translate(kx, ky);
+    // Legs
+    ctx.strokeStyle = '#1565c0'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(-6,0); ctx.lineTo(-8,22); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(6,0);  ctx.lineTo(8,22);  ctx.stroke();
+    // Body
+    ctx.fillStyle = '#e53935'; ctx.fillRect(-12,-28,24,28);
+    // Throwing arm
+    ctx.save(); ctx.translate(12,-22); ctx.rotate(kidArmAngle);
+    ctx.strokeStyle = '#ffccbc'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(20,-10); ctx.stroke();
+    ctx.restore();
+    // Other arm
+    ctx.strokeStyle = '#ffccbc'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(-12,-22); ctx.lineTo(-24,-10); ctx.stroke();
+    // Head
+    ctx.fillStyle = '#ffccbc';
+    ctx.beginPath(); ctx.arc(0,-40,14,0,Math.PI*2); ctx.fill();
+    // Angry eyes
+    ctx.fillStyle = '#000';
+    ctx.beginPath(); ctx.arc(-5,-42,2.5,0,Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(5,-42,2.5,0,Math.PI*2);  ctx.fill();
+    // Eyebrows
+    ctx.strokeStyle='#000'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(-9,-47); ctx.lineTo(-2,-44); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(9,-47);  ctx.lineTo(2,-44);  ctx.stroke();
+    // Frown
+    ctx.beginPath(); ctx.arc(0,-36,6,0.2,Math.PI-0.2); ctx.stroke();
+    // Hair
+    ctx.fillStyle = '#5d4037';
+    ctx.beginPath(); ctx.arc(0,-50,14,Math.PI,Math.PI*2); ctx.fill();
+    ctx.restore();
+}
+
+function circleRect(cx,cy,cr,rx,ry,rw,rh) {
+    const nearX = Math.max(rx, Math.min(cx, rx+rw));
+    const nearY = Math.max(ry, Math.min(cy, ry+rh));
+    return (cx-nearX)**2 + (cy-nearY)**2 < cr**2;
+}
+
+function checkCollisions() {
+    if (invincible > 0) return;
+    for (let i = rocks.length - 1; i >= 0; i--) {
+        const r = rocks[i];
+        if (circleRect(r.x,r.y,r.r, bird.x-20,bird.y-13, 40,26)) {
+            sfxHit(); lives--; invincible = 90;
+            rocks.splice(i,1); updateHUD();
+            if (lives <= 0) endGame();
+            break;
+        }
+    }
+}
+
+function loop() {
+    if (!gameRunning) return;
+    requestAnimationFrame(loop);
+    frameCount++;
+
+    const interval = Math.max(55 - Math.floor(score * 0.4), 20);
+    if (frameCount % interval === 0) {
+        spawnRock(); kidThrow = true; kidTimer = 12; kidArmAngle = -1.1; sfxFlap();
+    }
+    if (kidThrow) { kidTimer--; if (kidTimer <= 0) { kidArmAngle = -0.3; kidThrow = false; } }
+
+    const speed = 3.5, friction = 0.82;
+    if (keys['ArrowUp']    || keys['w'] || keys['W']) bird.vy -= speed * 0.35;
+    if (keys['ArrowDown']  || keys['s'] || keys['S']) bird.vy += speed * 0.35;
+    if (keys['ArrowLeft']  || keys['a'] || keys['A']) bird.vx -= speed * 0.3;
+    if (keys['ArrowRight'] || keys['d'] || keys['D']) bird.vx += speed * 0.3;
+
+    bird.vx *= friction; bird.vy *= friction;
+    bird.x  += bird.vx;  bird.y  += bird.vy;
+    bird.x = Math.max(30, Math.min(W-80, bird.x));
+    bird.y = Math.max(20, Math.min(H-70, bird.y));
+
+    bird.wingAngle += 0.18 * bird.wingDir;
+    if (bird.wingAngle > 0.55 || bird.wingAngle < 0) bird.wingDir *= -1;
+
+    clouds.forEach(c => { c.x -= c.s; if (c.x + c.r*2 < 0) c.x = W + c.r*2; });
+
+    for (let i = rocks.length - 1; i >= 0; i--) {
+        const r = rocks[i];
+        r.x += r.vx; r.y += r.vy; r.rot += r.spin;
+        if (r.x < -20 || r.y > H+20) {
+            rocks.splice(i,1); score++; sfxScore(); updateHUD();
+        }
+    }
+
+    if (invincible > 0) invincible--;
+    checkCollisions();
+
+    drawSky();
+    clouds.forEach(drawCloud);
+    drawGround();
+    drawKid();
+    rocks.forEach(drawRock);
+    drawBird();
+
+    // Score on canvas
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(8,8,120,32);
+    ctx.fillStyle = '#f0e68c';
+    ctx.font = 'bold 18px Segoe UI';
+    ctx.fillText(`Score: ${score}`, 16, 29);
+
+    // Red border on last life
+    if (lives === 1) {
+        ctx.strokeStyle = `rgba(255,0,0,${0.4 + 0.3*Math.sin(frameCount*0.15)})`;
+        ctx.lineWidth = 6;
+        ctx.strokeRect(3,3,W-6,H-6);
+    }
+}
+
+function endGame() {
+    gameRunning = false; sfxDead();
+    if (score > (best || 0)) best = score;
+    updateHUD();
+    overlayTitle.textContent = score >= 30 ? '🎉 Nice Flying!' : '💀 Bonked!';
+    overlayText.innerHTML = `You dodged <strong>${score}</strong> rock${score!==1?'s':''}!<br>
+        ${score>=30?"That kid can't catch you!":score>=15?"Not bad, but watch those rocks!":"That kid has great aim..."}<br><br>
+        <span class="score-display">Best: ${best}</span>`;
+    startBtn.textContent = 'Play Again';
+    overlay.style.display = 'flex';
+}
+
+document.addEventListener('keydown', e => {
+    keys[e.key] = true;
+    if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) e.preventDefault();
+});
+document.addEventListener('keyup', e => keys[e.key] = false);
+
+startBtn.addEventListener('click', () => {
+    ensureAudio();
+    overlay.style.display = 'none';
+    initGame();
+    requestAnimationFrame(loop);
+});
+
+// Touch support
+let touchStart = null;
+canvas.addEventListener('touchstart', e => { touchStart = e.touches[0]; e.preventDefault(); }, { passive: false });
+canvas.addEventListener('touchmove',  e => {
+    if (!touchStart) return;
+    bird.vx += (e.touches[0].clientX - touchStart.clientX) * 0.08;
+    bird.vy += (e.touches[0].clientY - touchStart.clientY) * 0.08;
+    touchStart = e.touches[0]; e.preventDefault();
+}, { passive: false });
+
+// Static background while on start screen
+(function staticDraw() {
+    const tempClouds = [
+        {x:80,y:60,r:30},{x:260,y:40,r:22},{x:420,y:80,r:28},{x:500,y:140,r:18}
+    ];
+    drawSky();
+    tempClouds.forEach(c => {
+        ctx.fillStyle='rgba(255,255,255,0.85)';
+        ctx.beginPath();
+        ctx.arc(c.x,c.y,c.r,0,Math.PI*2);
+        ctx.arc(c.x+c.r*0.8,c.y-c.r*0.3,c.r*0.7,0,Math.PI*2);
+        ctx.arc(c.x-c.r*0.7,c.y-c.r*0.2,c.r*0.6,0,Math.PI*2);
+        ctx.fill();
+    });
+    drawGround();
+    drawKid();
+})();
+</script>
+</body>
+</html>
